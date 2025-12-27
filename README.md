@@ -119,6 +119,8 @@ SPOTIFY_REDIRECT_URI=http://localhost:8000/callback
 
 # Navidrome Configuration
 NAVIDROME_MUSIC_PATH=/path/to/navidrome/music
+NAVIDROME_MUSIC_LOUVOR_PATH=/path/to/navidrome/music-louvor
+NAVIDROME_MUSIC_SECULAR_PATH=/path/to/navidrome/music-secular
 NAVIDROME_API_URL=http://localhost:4533
 NAVIDROME_USERNAME=admin
 NAVIDROME_PASSWORD=password
@@ -169,7 +171,7 @@ The frontend is automatically served from the backend, so no separate frontend s
 ## Usage
 
 1. Open the web interface in your browser (http://localhost:8000)
-2. Choose download location: "My Downloads Folder" or "Navidrome Server"
+2. Choose download location: "My Downloads Folder", "Navidrome Server", or the Louvor/Secular folders if configured
 3. Search for a song, artist, or album
 4. Browse the search results
 5. Click "Download" on any track you want
@@ -292,4 +294,3 @@ Perfect for music enthusiasts who want to expand their Navidrome library quickly
 - **[DOCKER.md](DOCKER.md)** - Docker deployment guide
 - **[DEPLOYMENT.md](DEPLOYMENT.md)** - Production server deployment guide
 - **[SETUP.md](SETUP.md)** - Manual installation guide
-

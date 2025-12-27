@@ -62,6 +62,31 @@ youtube_service = YouTubeService()
 metadata_service = MetadataService()
 navidrome_service = NavidromeService()
 
+NAVIDROME_LOCATIONS = {
+    "navidrome": {"path": config.NAVIDROME_MUSIC_PATH, "label": "Navidrome Music Folder"},
+    "louvor": {"path": config.NAVIDROME_MUSIC_LOUVOR_PATH, "label": "Navidrome Music Louvor Folder"},
+    "secular": {"path": config.NAVIDROME_MUSIC_SECULAR_PATH, "label": "Navidrome Music Secular Folder"},
+}
+VALID_LOCATIONS = set(NAVIDROME_LOCATIONS.keys()) | {"local"}
+
+
+def normalize_location(location: Optional[str]) -> str:
+    return location if location in VALID_LOCATIONS else "local"
+
+
+def is_navidrome_location(location: str) -> bool:
+    return location in NAVIDROME_LOCATIONS
+
+
+def navidrome_path_for(location: str) -> str:
+    return NAVIDROME_LOCATIONS.get(location, {}).get("path", config.NAVIDROME_MUSIC_PATH)
+
+
+def location_message(location: str) -> str:
+    if location == "local":
+        return "local downloads folder"
+    return NAVIDROME_LOCATIONS.get(location, {}).get("label", "Navidrome server")
+
 # Request models
 class SearchRequest(BaseModel):
     query: str
@@ -69,19 +94,19 @@ class SearchRequest(BaseModel):
 
 class DownloadRequest(BaseModel):
     track_id: str
-    location: Optional[str] = "local"  # 'local' or 'navidrome'
+    location: Optional[str] = "local"  # 'local', 'navidrome', 'louvor', 'secular'
     video_id: Optional[str] = None  # YouTube video ID if user selected a specific candidate
 
 class AlbumDownloadRequest(BaseModel):
     album_id: str
-    location: Optional[str] = "local"  # 'local' or 'navidrome'
+    location: Optional[str] = "local"  # 'local', 'navidrome', 'louvor', 'secular'
 
 class ReverseLookupRequest(BaseModel):
     url: str
 
 class ReverseDownloadRequest(BaseModel):
     youtube_url: str
-    location: Optional[str] = "local"  # 'local' or 'navidrome'
+    location: Optional[str] = "local"  # 'local', 'navidrome', 'louvor', 'secular'
     spotify_track_id: Optional[str] = None
     metadata: Optional[Dict] = None
 
@@ -109,6 +134,7 @@ download_status: Dict[str, Dict] = {}
 def download_and_process(track_id: str, location: str = "local", video_id: str = None):
     """Background task to download and process a track"""
     try:
+        location = normalize_location(location)
         download_status[track_id] = {"status": "processing", "message": "Fetching track info...", "stage": "fetching", "progress": 10}
         
         # Get track details from Spotify
@@ -124,13 +150,13 @@ def download_and_process(track_id: str, location: str = "local", video_id: str =
         download_status[track_id] = {"status": "processing", "message": "Preparing download location...", "stage": "preparing", "progress": 15}
         
         # Determine download path based on location preference
-        if location == "navidrome":
+        if is_navidrome_location(location):
             # Download directly to Navidrome music directory with proper structure (Artist/Album/)
             # First download to temp location, then copy to Navidrome directory
             temp_dir = os.path.join(config.DOWNLOAD_DIR, "temp")
             Path(temp_dir).mkdir(parents=True, exist_ok=True)
             download_path = get_download_path(track_info, temp_dir, config.OUTPUT_FORMAT)
-            print(f"Downloading track {track_id} for Navidrome: {download_path}")
+            print(f"Downloading track {track_id} for Navidrome ({location}): {download_path}")
         else:
             # For local downloads: download to temp folder, then serve via browser download
             # This allows each user's browser to save to their own Downloads folder
@@ -165,13 +191,14 @@ def download_and_process(track_id: str, location: str = "local", video_id: str =
         metadata_service.apply_metadata(download_result['file_path'], track_info)
         
         # Handle completion based on location
-        if location == "navidrome":
+        if is_navidrome_location(location):
             # Copy to Navidrome music directory with proper structure (Artist/Album/)
-            download_status[track_id] = {"status": "processing", "message": "Copying to Navidrome library...", "stage": "copying", "progress": 90}
+            download_status[track_id] = {"status": "processing", "message": f"Copying to {location_message(location)}...", "stage": "copying", "progress": 90}
             
             try:
                 # Get target path in Navidrome directory (Artist/Album/filename.mp3)
-                target_path = navidrome_service.get_target_path(track_info, config.OUTPUT_FORMAT)
+                navidrome_music_path = navidrome_path_for(location)
+                target_path = navidrome_service.get_target_path(track_info, config.OUTPUT_FORMAT, navidrome_music_path)
                 
                 # Copy file to Navidrome directory
                 shutil.copy2(download_result['file_path'], target_path)
@@ -186,7 +213,7 @@ def download_and_process(track_id: str, location: str = "local", video_id: str =
                 if navidrome_result.get('success'):
                     download_status[track_id] = {
                         "status": "completed",
-                        "message": "Track successfully added to Navidrome library",
+                        "message": f"Track successfully added to {location_message(location)}",
                         "file_path": str(target_path),
                         "stage": "completed",
                         "progress": 100
@@ -344,11 +371,10 @@ async def download_track(request: DownloadRequest, background_tasks: BackgroundT
         raise HTTPException(status_code=500, detail="Spotify service not configured")
     
     # Validate location
-    if request.location not in ["local", "navidrome"]:
-        request.location = "local"  # Default to local
+    request.location = normalize_location(request.location)
     
     # Initialize status
-    location_msg = "local downloads folder" if request.location == "local" else "Navidrome server"
+    location_msg = location_message(request.location)
     download_status[request.track_id] = {
         "status": "queued",
         "message": f"Download queued for {location_msg}",
@@ -369,6 +395,7 @@ async def download_track(request: DownloadRequest, background_tasks: BackgroundT
 def reverse_download_and_process(job_id: str, youtube_url: str, location: str, spotify_track_id: Optional[str], metadata: Optional[Dict]):
     """Background task: download a specific YouTube URL and tag using either Spotify track or manual metadata."""
     try:
+        location = normalize_location(location)
         download_status[job_id] = {"status": "processing", "message": "Extracting YouTube info...", "stage": "fetching", "progress": 10}
 
         yt_info = youtube_service.extract_video_info(youtube_url)
@@ -436,10 +463,11 @@ def reverse_download_and_process(job_id: str, youtube_url: str, location: str, s
         metadata_service.apply_metadata(download_result['file_path'], track_info)
 
         # Handle completion based on location
-        if location == "navidrome":
-            download_status[job_id] = {"status": "processing", "message": "Copying to Navidrome library...", "stage": "copying", "progress": 90}
+        if is_navidrome_location(location):
+            download_status[job_id] = {"status": "processing", "message": f"Copying to {location_message(location)}...", "stage": "copying", "progress": 90}
             try:
-                target_path = navidrome_service.get_target_path(track_info, config.OUTPUT_FORMAT)
+                navidrome_music_path = navidrome_path_for(location)
+                target_path = navidrome_service.get_target_path(track_info, config.OUTPUT_FORMAT, navidrome_music_path)
                 shutil.copy2(download_result['file_path'], target_path)
                 if os.path.exists(download_result['file_path']):
                     os.remove(download_result['file_path'])
@@ -447,7 +475,7 @@ def reverse_download_and_process(job_id: str, youtube_url: str, location: str, s
                 navidrome_result = navidrome_service.finalize_track(str(target_path))
                 download_status[job_id] = {
                     "status": "completed",
-                    "message": "Track successfully added to Navidrome library" if navidrome_result.get('success') else f"Track added to library (scan may need manual trigger): {navidrome_result.get('error', '')}",
+                    "message": f"Track successfully added to {location_message(location)}" if navidrome_result.get('success') else f"Track added to library (scan may need manual trigger): {navidrome_result.get('error', '')}",
                     "file_path": str(target_path),
                     "stage": "completed",
                     "progress": 100,
@@ -478,8 +506,8 @@ async def reverse_download(request: ReverseDownloadRequest, background_tasks: Ba
         raise HTTPException(status_code=500, detail="Spotify service not configured")
 
     # Validate location
-    location = request.location if request.location in ["local", "navidrome"] else "local"
-    location_msg = "local downloads folder" if location == "local" else "Navidrome server"
+    location = normalize_location(request.location)
+    location_msg = location_message(location)
 
     # Create a synthetic job id (stable enough for polling)
     job_id = f"yt-{abs(hash((request.youtube_url, request.spotify_track_id or '', location))) % 10_000_000}"
@@ -529,8 +557,8 @@ async def download_album(request: AlbumDownloadRequest, background_tasks: Backgr
         raise HTTPException(status_code=404, detail="Album not found")
     
     # Validate location
-    location = request.location if request.location in ["local", "navidrome"] else "local"
-    location_msg = "local downloads folder" if location == "local" else "Navidrome server"
+    location = normalize_location(request.location)
+    location_msg = location_message(location)
     
     # Initialize album status
     album_download_status[request.album_id] = {
@@ -565,6 +593,7 @@ async def download_album(request: AlbumDownloadRequest, background_tasks: Backgr
 def download_album_track(track_id: str, location: str, album_id: str):
     """Download a single track as part of an album download"""
     try:
+        location = normalize_location(location)
         # Update album status
         if album_id in album_download_status:
             album_download_status[album_id]["current_track"] = track_id
@@ -722,10 +751,11 @@ async def health_check():
     return {
         "status": "healthy",
         "spotify_configured": spotify_service is not None,
-        "navidrome_path": config.NAVIDROME_MUSIC_PATH
+        "navidrome_path": config.NAVIDROME_MUSIC_PATH,
+        "navidrome_louvor_path": config.NAVIDROME_MUSIC_LOUVOR_PATH,
+        "navidrome_secular_path": config.NAVIDROME_MUSIC_SECULAR_PATH
     }
 
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host=config.API_HOST, port=config.API_PORT)
-

@@ -14,7 +14,7 @@ class NavidromeService:
         self.username = config.NAVIDROME_USERNAME
         self.password = config.NAVIDROME_PASSWORD
     
-    def get_target_path(self, track_info: Dict, file_extension: str) -> Path:
+    def get_target_path(self, track_info: Dict, file_extension: str, base_path: Optional[str] = None) -> Path:
         """Get the target path for a track in Navidrome music directory"""
 
         # Ensure artist names are joined with semicolons
@@ -35,7 +35,7 @@ class NavidromeService:
         album_name = self._sanitize_path(track_info.get('album', 'Unknown Album'))
         
         # Create directory: /music/Artist/Album/
-        target_dir = Path(self.music_path) / artist_name / album_name
+        target_dir = Path(base_path or self.music_path) / artist_name / album_name
         target_dir.mkdir(parents=True, exist_ok=True)
         
         # Build filename
@@ -71,10 +71,10 @@ class NavidromeService:
                 'error': str(e)
             }
     
-    def upload_to_navidrome(self, file_path: str, track_info: Dict) -> Dict:
+    def upload_to_navidrome(self, file_path: str, track_info: Dict, base_path: Optional[str] = None) -> Dict:
         """Copy file to Navidrome music directory (legacy method, kept for compatibility)"""
         try:
-            target_path = self.get_target_path(track_info, Path(file_path).suffix[1:])
+            target_path = self.get_target_path(track_info, Path(file_path).suffix[1:], base_path)
             shutil.copy2(file_path, target_path)
             return self.finalize_track(str(target_path))
         except Exception as e:
@@ -131,4 +131,3 @@ class NavidromeService:
         filename = re.sub(r'\s+', ' ', filename)
         # Trim
         return filename.strip()
-
