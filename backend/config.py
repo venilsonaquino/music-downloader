@@ -11,6 +11,8 @@ SPOTIFY_REDIRECT_URI = os.getenv("SPOTIFY_REDIRECT_URI", "http://localhost:8000/
 
 # Navidrome Configuration
 NAVIDROME_MUSIC_PATH = os.getenv("NAVIDROME_MUSIC_PATH", "/music")
+NAVIDROME_MUSIC_LOUVOR_PATH = os.getenv("NAVIDROME_MUSIC_LOUVOR_PATH", "/music-louvor")
+NAVIDROME_MUSIC_SECULAR_PATH = os.getenv("NAVIDROME_MUSIC_SECULAR_PATH", "/music-secular")
 NAVIDROME_API_URL = os.getenv("NAVIDROME_API_URL", "http://localhost:4533")
 NAVIDROME_USERNAME = os.getenv("NAVIDROME_USERNAME", "")
 NAVIDROME_PASSWORD = os.getenv("NAVIDROME_PASSWORD", "")
@@ -27,5 +29,5 @@ CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1
 
 # Create directories if they don't exist
 Path(DOWNLOAD_DIR).mkdir(parents=True, exist_ok=True)
-Path(NAVIDROME_MUSIC_PATH).mkdir(parents=True, exist_ok=True)
-
+for nav_path in {NAVIDROME_MUSIC_PATH, NAVIDROME_MUSIC_LOUVOR_PATH, NAVIDROME_MUSIC_SECULAR_PATH}:
+    Path(nav_path).mkdir(parents=True, exist_ok=True)

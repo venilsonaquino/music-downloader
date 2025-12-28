@@ -52,6 +52,8 @@ SPOTIFY_REDIRECT_URI=http://localhost:8000/callback
 
 # Navidrome Configuration
 NAVIDROME_MUSIC_PATH=/music  # Inside container, don't change
+NAVIDROME_MUSIC_LOUVOR_PATH=/music-louvor
+NAVIDROME_MUSIC_SECULAR_PATH=/music-secular
 NAVIDROME_API_URL=http://host.docker.internal:4533  # If Navidrome on host
 # Or: NAVIDROME_API_URL=http://navidrome:4533  # If Navidrome in Docker
 NAVIDROME_USERNAME=admin
@@ -71,6 +73,8 @@ CORS_ORIGINS=http://localhost:8000
 
 The docker-compose.yml mounts:
 - **Navidrome music directory**: Maps your host Navidrome music folder to `/music` in the container
+- **Optional Louvor folder**: Maps `./navidrome-music-louvor` to `/music-louvor`
+- **Optional Secular folder**: Maps `./navidrome-music-secular` to `/music-secular`
 - **Downloads directory**: Maps `./downloads` for temporary files (optional but recommended)
 
 ### Navidrome Integration
@@ -165,4 +169,3 @@ For production:
          cpus: '2'
          memory: 2G
    ```
-

@@ -17,10 +17,15 @@ services:
       - ./navidrome-music:/music:rw
       # Mount downloads directory for temp files (optional, for persistence)
       - ./downloads:/app/downloads:rw
+      # Mount config directory for settings persistence (optional)
+      - ./navidrome-music-secular:/music-secular:rw
+      - ./navidrome-music-louvor:/music-louvor:rw
     environment:
       - API_HOST=0.0.0.0
       - API_PORT=8000
       - NAVIDROME_MUSIC_PATH=/music
+      - NAVIDROME_MUSIC_SECULAR_PATH=/music-secular
+      - NAVIDROME_MUSIC_LOUVOR_PATH=/music-louvor
       # If Navidrome is running in another container, use service name
       # If running on host, use host.docker.internal (or 172.17.0.1 on Linux)
       - NAVIDROME_API_URL=${NAVIDROME_API_URL:-http://host.docker.internal:4533}
@@ -33,4 +38,3 @@ services:
 networks:
   music-network:
     driver: bridge
-
